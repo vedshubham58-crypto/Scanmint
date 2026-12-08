@@ -42,11 +42,17 @@ import com.vedshubham.scanmint.ui.TextScreen
 import com.vedshubham.scanmint.ui.Tool
 import com.vedshubham.scanmint.ui.ViewerScreen
 
-/** What the scanner was opened for, so the result goes to the right place. */
-enum class ScanKind(val label: String, val pageLimit: Int) {
-    DOCUMENT("Scan", 50),
-    ID_CARD("ID card", 2),
-    TEXT("Text", 10),
+/**
+ * What the scanner was opened for, so the result goes to the right place.
+ * [pictures]: ask the scanner for page pictures and build the PDF ourselves. Google's scanner
+ * can fail with "An unexpected error occurred" on long scans when it also has to make the PDF,
+ * and pictures let us add pages to a document later.
+ */
+enum class ScanKind(val label: String, val pageLimit: Int, val pictures: Boolean) {
+    DOCUMENT("Scan", 50, true),
+    ADD_PAGES("Scan", 50, true),
+    ID_CARD("ID card", 2, false),
+    TEXT("Text", 10, true),
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,6 +71,8 @@ class MainActivity : ComponentActivity() {
 private fun App(activity: Activity) {
     val vm: AppViewModel = viewModel()
     var scanKind by remember { mutableStateOf(ScanKind.DOCUMENT) }
+    // The document that "Add pages" adds to.
+    var addingTo by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf<java.io.File?>(null) }
     var locking by remember { mutableStateOf<Doc?>(null) }
     val pro by Billing.pro.collectAsState()
@@ -76,17 +84,21 @@ private fun App(activity: Activity) {
     val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val scan = GmsDocumentScanningResult.fromActivityResultIntent(result.data) ?: return@rememberLauncherForActivityResult
-        if (scanKind == ScanKind.TEXT) {
-            vm.readScan(scan.pages.orEmpty().map { it.imageUri })
-        } else {
-            val pdf = scan.pdf ?: return@rememberLauncherForActivityResult
-            vm.saveScan(pdf.uri, pdf.pageCount, scanKind.label)
+        val pictures = scan.pages.orEmpty().map { it.imageUri }
+        when (scanKind) {
+            ScanKind.TEXT -> vm.readScan(pictures)
+            ScanKind.DOCUMENT -> vm.saveScanPictures(pictures, scanKind.label)
+            ScanKind.ADD_PAGES -> addingTo?.let { id -> vm.addPages(id, pictures) }
+            ScanKind.ID_CARD -> {
+                val pdf = scan.pdf ?: return@rememberLauncherForActivityResult
+                vm.saveScan(pdf.uri, pdf.pageCount, scanKind.label)
+            }
         }
     }
 
     fun startScan(kind: ScanKind) {
         scanKind = kind
-        val format = if (kind == ScanKind.TEXT) {
+        val format = if (kind.pictures) {
             GmsDocumentScannerOptions.RESULT_FORMAT_JPEG
         } else {
             GmsDocumentScannerOptions.RESULT_FORMAT_PDF
@@ -142,6 +154,10 @@ private fun App(activity: Activity) {
             override fun delete(doc: Doc) { vm.delete(doc) }
             override fun readText(doc: Doc) { vm.readDoc(doc) }
             override fun compress(doc: Doc, quality: com.vedshubham.scanmint.pdf.PdfTools.Quality) { vm.compress(doc, quality) }
+            override fun addPages(doc: Doc) {
+                addingTo = doc.id
+                startScan(ScanKind.ADD_PAGES)
+            }
         }
     }
 
@@ -297,4 +313,6 @@ interface DocActions {
     fun lock(doc: Doc)
     /** Pro: add your signature. */
     fun sign(doc: Doc)
+    /** Scan more pages onto the end of this document. */
+    fun addPages(doc: Doc)
 }

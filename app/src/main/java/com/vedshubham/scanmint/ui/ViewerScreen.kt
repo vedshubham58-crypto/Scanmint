@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
@@ -27,10 +30,12 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -90,7 +95,7 @@ fun ViewerScreen(vm: AppViewModel, docId: String, actions: DocActions, onBack: (
             IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Delete", tint = Color.White) }
         }
 
-        Pages(vm, doc, Modifier.weight(1f))
+        Pages(vm, doc, Modifier.weight(1f), onAddPages = { actions.addPages(doc) })
 
         Row(
             Modifier.fillMaxWidth().background(BarBg).navigationBarsPadding().padding(vertical = 6.dp),
@@ -110,7 +115,7 @@ fun ViewerScreen(vm: AppViewModel, docId: String, actions: DocActions, onBack: (
 }
 
 @Composable
-private fun Pages(vm: AppViewModel, doc: Doc, modifier: Modifier) {
+private fun Pages(vm: AppViewModel, doc: Doc, modifier: Modifier, onAddPages: () -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val widthPx = with(LocalDensity.current) { (maxWidth - 32.dp).roundToPx() }.coerceIn(300, 1600)
         LazyColumn(
@@ -146,6 +151,18 @@ private fun Pages(vm: AppViewModel, doc: Doc, modifier: Modifier) {
                     } else {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
+                }
+            }
+            // Long documents can be scanned in parts: scan a few pages, then add more here.
+            item {
+                OutlinedButton(
+                    onClick = onAddPages,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                ) {
+                    Icon(Icons.Outlined.AddAPhoto, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add pages")
                 }
             }
         }
