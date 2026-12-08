@@ -107,9 +107,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 withContext(Dispatchers.IO) {
                     PdfTools.fromImages(context, pictures, added) { p -> busy = Busy("Adding pages…", p / 2) }
-                    PdfTools.rebuild(listOf(store.fileOf(doc), added), joined, PdfTools.Quality.HIGH) { p ->
+                    PdfTools.rebuild(listOf(store.fileOf(doc), added), joined, PdfTools.Quality.HIGH, onProgress = { p ->
                         busy = Busy("Adding pages…", 0.5f + p / 2)
-                    }
+                    })
                     store.fileOf(doc).delete()
                     check(joined.renameTo(store.fileOf(doc))) { "Could not save the file" }
                 }
