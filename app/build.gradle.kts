@@ -27,7 +27,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (prop("VERSION_CODE").ifEmpty { "1" }).toInt()
-        versionName = "1.0.0"
+        versionName = "1.1.0"
     }
 
     // The upload key for Google Play. The release workflow unlocks it from signing/upload-key.p12.enc

@@ -86,6 +86,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         justSaved = store.add(file, DocStore.defaultName(kind), count)
     }
 
+    /** A scan from Google's scanner as page pictures: make the PDF here, one page at a time. */
+    fun saveScanPictures(pictures: List<Uri>, kind: String) {
+        if (pictures.isEmpty()) return
+        job("Saving…") {
+            val file = store.newFile()
+            withContext(Dispatchers.IO) { PdfTools.fromImages(context, pictures, file, progress("Saving…")) }
+            justSaved = store.add(file, DocStore.defaultName(kind), pictures.size)
+        }
+    }
+
+    /** "Add pages": scanned pictures go on the end of an existing document. */
+    fun addPages(docId: String, pictures: List<Uri>) {
+        if (pictures.isEmpty()) return
+        val doc = store.get(docId) ?: return
+        job("Adding pages…") {
+            val dir = store.fileOf(doc).parentFile
+            val added = File(dir, "${doc.id}.added")
+            val joined = File(dir, "${doc.id}.joined")
+            try {
+                withContext(Dispatchers.IO) {
+                    PdfTools.fromImages(context, pictures, added) { p -> busy = Busy("Adding pages…", p / 2) }
+                    PdfTools.rebuild(listOf(store.fileOf(doc), added), joined, PdfTools.Quality.HIGH, onProgress = { p ->
+                        busy = Busy("Adding pages…", 0.5f + p / 2)
+                    })
+                    store.fileOf(doc).delete()
+                    check(joined.renameTo(store.fileOf(doc))) { "Could not save the file" }
+                }
+                val pages = withContext(Dispatchers.IO) {
+                    runCatching { PdfTools.pageCount(store.fileOf(doc)) }.getOrDefault(doc.pages + pictures.size)
+                }
+                store.refresh(doc, pages)
+                toast = "Added ${pictures.size} ${if (pictures.size == 1) "page" else "pages"}"
+            } finally {
+                added.delete()
+                joined.delete()
+            }
+        }
+    }
+
     /** "To text" scans: read the words off the pictures and show them. */
     fun readScan(images: List<Uri>) = job("Reading text…") {
         val message = "Reading text…"
